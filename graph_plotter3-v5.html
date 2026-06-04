@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stupid-ass Graph Plotter</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <style>
+        :root {
+            --bg-primary: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #1e293b;
+            --accent: #2563eb;
+            --border: #cbd5e1;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: var(--card-bg);
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+        }
+
+        .header-area {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+
+        h2 { margin: 0; font-size: 1.75rem; color: #0f172a; }
+
+        .btn-export {
+            background-color: #16a34a;
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background-color 0.2s;
+            display: none; 
+        }
+        .btn-export:hover { background-color: #15803d; }
+
+        /* Grid de Controles Otimizado */
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+            padding: 20px;
+            background-color: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-group.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .span-2 {
+            grid-column: span 2;
+        }
+
+        .inline-group {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+
+        .diff-controls {
+            grid-column: span 2;
+            background-color: #e2e8f0;
+            padding: 12px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        label { font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; color: #475569; }
+        
+        select, input {
+            padding: 9px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background-color: white;
+            font-size: 0.9rem;
+        }
+
+        select:focus, input:focus {
+            outline: 2px solid var(--accent);
+            outline-offset: -1px;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 65vh;
+            width: 100%;
+            margin-top: 20px;
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .checkbox-label {
+            display: flex; 
+            align-items: center; 
+            gap: 8px; 
+            cursor: pointer; 
+            font-weight: 500;
+            font-size: 0.9rem;
+            margin-top: auto;
+            padding-bottom: 10px;
+        }
+
+        .legend-editor-container {
+            grid-column: 1 / -1;
+            margin-top: 10px;
+            padding-top: 15px;
+            border-top: 1px dashed var(--border);
+            display: none; 
+            flex-direction: column;
+        }
+
+        .legend-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .legend-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: white;
+            padding: 6px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+        }
+
+        input[type="color"] {
+            width: 35px;
+            height: 35px;
+            padding: 0;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        input[type="text"] { flex-grow: 1; }
+
+        #loadingBadge {
+            display: none;
+            color: var(--accent);
+            font-weight: bold;
+            font-size: 0.9rem;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-area">
+        <h2>Stupid-ass Graph Plotter <span id="loadingBadge">Processando...</span></h2>
+        <button id="exportCsvBtn" class="btn-export">Exportar Gráfico para CSV</button>
+        <button id="exportPngBtn" class="btn-export" style="background-color: #2563eb;">Exportar Gráfico para PNG</button>
+    </div>
+    
+    <div class="controls">
+        <div class="control-group span-2">
+            <label for="csvFileInput">Arquivos CSV:</label>
+            <input type="file" id="csvFileInput" accept=".csv" multiple>
+        </div>
+
+        <div class="control-group span-2 inline-group">
+            <div class="control-group" style="flex: 1;">
+                <label for="startDate">Data Início:</label>
+                <input type="date" id="startDate">
+            </div>
+            <div class="control-group" style="flex: 1;">
+                <label for="endDate">Data Fim:</label>
+                <input type="date" id="endDate">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label for="period">Agrupamento dos Dados (Frequência):</label>
+            <select id="period">
+                <option value="original">Frequência Original</option>
+                <option value="daily">Diário</option>
+                <option value="monthly">Mensal</option>
+                <option value="annual">Anual</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label for="xAxisFormat">Formato do Eixo X (Tempo):</label>
+            <select id="xAxisFormat">
+                <option value="daily">Dia/Mês/Ano</option>
+                <option value="monthly">Mês/Ano</option>
+                <option value="annual">Apenas Ano</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label for="method">Regra de Agregação:</label>
+            <select id="method">
+                <option value="average">Fazer a Média</option>
+                <option value="sum">Fazer o Somatório</option>
+                <option value="firstHalf">Novo valor na 1ª metade do mês</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label for="displayMode">Exibição:</label>
+            <select id="displayMode">
+                <option value="normal">Séries Individuais</option>
+                <option value="difference">Diferença (A - B)</option>
+            </select>
+        </div>
+
+        <div class="diff-controls" id="diffControlsContainer" style="display: none;">
+            <div class="control-group" style="flex: 1;">
+                <label for="seriesA">Série A (Base):</label>
+                <select id="seriesA"></select>
+            </div>
+            <strong style="font-size: 1.5em; align-self: center; margin-top: 10px;">-</strong>
+            <div class="control-group" style="flex: 1;">
+                <label for="seriesB">Série B (Subtrair):</label>
+                <select id="seriesB"></select>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label for="xAxisMode">Eixo X (Datas):</label>
+            <select id="xAxisMode">
+                <option value="auto">Automático (Otimizado)</option>
+                <option value="all">Todos os Rótulos</option>
+                <option value="custom">Pular Rótulos (Passo Customizado)</option>
+            </select>
+            <div id="xStepHelp" style="display:none; font-size:0.78rem; color:#64748b; margin-top:5px; line-height:1.3;">
+                Digite de quanto em quanto os rótulos aparecem.<br>
+                <strong>Exemplo:</strong> se digitar 5, exibe apenas o 1º, o 6º, o 11º ponto, etc.
+            </div>
+            <input type="number" id="xStep" value="5" min="1" style="display:none; margin-top:5px;" placeholder="Ex: 5">
+        </div>
+
+        <div class="control-group">
+            <label for="yAxisMode">Eixo Y (Valores):</label>
+            <select id="yAxisMode">
+                <option value="auto">Automático</option>
+                <option value="custom">Espaçamento Fixo (Passo Customizado)</option>
+            </select>
+            <div id="yStepHelp" style="display:none; font-size:0.78rem; color:#64748b; margin-top:5px; line-height:1.3;">
+                Define a distância de valor real entre as linhas horizontais do gráfico.<br>
+                <strong>Exemplo:</strong> se digitar 2, as linhas vão subir de 2 em 2 (ex: 0, 2, 4, 6, 8...).
+            </div>
+            <input type="number" id="yStep" value="2" min="0.01" step="any" style="display:none; margin-top:5px;" placeholder="Ex: 2">
+        </div>
+
+        <div class="control-group">
+            <label class="checkbox-label">
+                <input type="checkbox" id="hidePoints"> Linha Contínua (Sem pontos)
+            </label>
+        </div>
+
+        <div class="legend-editor-container" id="legendEditor">
+            <label>Personalizar Cores e Legendas:</label>
+            <div id="legendInputsList" class="legend-grid"></div>
+        </div>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="myChart"></canvas>
+    </div>
+</div>
+
+<script>
+    let globalDatasets = [];
+    let chartInstance = null;
+    let globalColorIndex = 0; 
+    
+    const colorPalette = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#be123c', '#047857', '#475569', '#ea580c'];
+
+    // Mapeamento de elementos DOM
+    const dom = {
+        fileInput: document.getElementById('csvFileInput'),
+        period: document.getElementById('period'),
+        xAxisFormat: document.getElementById('xAxisFormat'),
+        method: document.getElementById('method'),
+        startDate: document.getElementById('startDate'),
+        endDate: document.getElementById('endDate'),
+        seriesA: document.getElementById('seriesA'),
+        seriesB: document.getElementById('seriesB'),
+        exportBtn: document.getElementById('exportCsvBtn'),
+        exportPngBtn: document.getElementById('exportPngBtn'),
+        hidePoints: document.getElementById('hidePoints'),
+        displayMode: document.getElementById('displayMode'),
+        diffContainer: document.getElementById('diffControlsContainer'),
+        xAxisMode: document.getElementById('xAxisMode'),
+        xStep: document.getElementById('xStep'),
+        yAxisMode: document.getElementById('yAxisMode'),
+        yStep: document.getElementById('yStep'),
+        legendEditor: document.getElementById('legendEditor'),
+        legendList: document.getElementById('legendInputsList'),
+        loading: document.getElementById('loadingBadge')
+    };
+
+    // Vincular Listeners de forma limpa
+    dom.fileInput.addEventListener('change', handleFileUpload);
+    [dom.period, dom.xAxisFormat, dom.method, dom.startDate, dom.endDate, dom.seriesA, dom.seriesB, dom.hidePoints, dom.xStep, dom.yStep]
+        .forEach(el => el.addEventListener('change', updateChart));
+        
+    dom.xStep.addEventListener('input', updateChart);
+    dom.yStep.addEventListener('input', updateChart);
+    dom.exportBtn.addEventListener('click', exportToCsv);
+    dom.exportPngBtn.addEventListener('click', exportToPng);
+    
+    dom.displayMode.addEventListener('change', (e) => {
+        dom.diffContainer.style.display = e.target.value === 'difference' ? 'flex' : 'none';
+        updateChart();
+    });
+
+    dom.xAxisMode.addEventListener('change', (e) => {
+        const isCustom = e.target.value === 'custom';
+        dom.xStep.style.display = isCustom ? 'block' : 'none';
+        document.getElementById('xStepHelp').style.display = isCustom ? 'block' : 'none';
+        updateChart();
+    });
+
+    dom.yAxisMode.addEventListener('change', (e) => {
+        const isCustom = e.target.value === 'custom';
+        dom.yStep.style.display = isCustom ? 'block' : 'none';
+        document.getElementById('yStepHelp').style.display = isCustom ? 'block' : 'none';
+        updateChart();
+    });
+
+    function showLoading(show) {
+        dom.loading.style.display = show ? 'inline' : 'none';
+    }
+
+    function handleFileUpload(e) {
+        const files = e.target.files;
+        if (files.length === 0) return;
+
+        showLoading(true);
+        globalDatasets = [];
+        globalColorIndex = 0;
+        dom.legendList.innerHTML = ''; 
+        dom.legendEditor.style.display = 'none';
+        dom.exportBtn.style.display = 'none';
+        dom.exportPngBtn.style.display = 'none';
+        
+        let promises = Array.from(files).map(file => {
+            return new Promise((resolve) => {
+                Papa.parse(file, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: function(results) {
+                        resolve({
+                            name: file.name,
+                            data: results.data,
+                            fields: results.meta.fields
+                        });
+                    }
+                });
+            });
+        });
+
+        Promise.all(promises).then(parsedFiles => {
+            processMultipleData(parsedFiles);
+            showLoading(false);
+        });
+    }
+
+    // Correção contra bugs de fuso horário local
+    function parseDate(dateStr) {
+        let trimmed = dateStr.trim();
+        let parts = trimmed.split('/');
+        if (parts.length === 3) {
+            return new Date(parts[2], parts[1] - 1, parts[0]);
+        } else if (parts.length === 2) {
+            return new Date(parts[1], parts[0] - 1, 1);
+        }
+        
+        let isoParts = trimmed.split('-');
+        if(isoParts.length === 3) {
+            return new Date(isoParts[0], isoParts[1] - 1, isoParts[2].substring(0,2));
+        }
+        
+        if (/^\d{4}$/.test(trimmed)) {
+            return new Date(parseInt(trimmed), 0, 1);
+        }
+        
+        return new Date(dateStr); 
+    }
+
+    function parseHtmlDate(dateStr, isEnd = false) {
+        if (!dateStr) return null;
+        let parts = dateStr.split('-'); 
+        return isEnd 
+            ? new Date(parts[0], parts[1] - 1, parts[2], 23, 59, 59)
+            : new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+
+    function parseValue(valStr) {
+        if (typeof valStr === 'number') return valStr;
+        if (!valStr) return null; 
+        
+        let str = valStr.toString().trim();
+        let hasComma = str.includes(',');
+        let hasDot = str.includes('.');
+        
+        if (hasComma && hasDot) {
+            let lastComma = str.lastIndexOf(',');
+            let lastDot = str.lastIndexOf('.');
+            str = lastComma > lastDot ? str.replace(/\./g, '').replace(',', '.') : str.replace(/,/g, '');
+        } else if (hasComma) {
+            str = str.replace(',', '.');
+        } 
+        const parsed = parseFloat(str);
+        return isNaN(parsed) ? null : parsed;
+    }
+
+    // OTIMIZAÇÃO: Busca binária (O(log N)) em substituição ao loop sequencial linear (O(N))
+    function getValueAtDate(rawData, targetDate) {
+        if (rawData.length === 0) return null;
+        
+        let low = 0;
+        let high = rawData.length - 1;
+        let ans = rawData[0].value;
+
+        while (low <= high) {
+            let mid = Math.floor((low + high) / 2);
+            if (rawData[mid].date <= targetDate) {
+                ans = rawData[mid].value;
+                low = mid + 1; // Busca algo mais próximo/recente à direita
+            } else {
+                high = mid - 1;
+            }
+        }
+        return ans;
+    }
+
+    function processMultipleData(parsedFiles) {
+        dom.seriesA.innerHTML = '';
+        dom.seriesB.innerHTML = '';
+        let datasetIndexTracker = 0;
+
+        parsedFiles.forEach((fileObj) => {
+            const fields = fileObj.fields;
+            if (!fields || fields.length < 2) return;
+            
+            const dateCol = fields[0]; 
+
+            for (let col = 1; col < fields.length; col++) {
+                const valCol = fields[col];
+
+                let dataPoints = fileObj.data.map(row => {
+                    const dateStr = row[dateCol];
+                    const valStr = row[valCol];
+                    if(!dateStr || valStr === undefined || valStr === null || valStr === '') return null;
+
+                    const parsedVal = parseValue(valStr);
+                    if (parsedVal === null) return null;
+
+                    return { originalDate: dateStr, date: parseDate(dateStr), value: parsedVal };
+                }).filter(item => item !== null && !isNaN(item.date.getTime()));
+
+                if (dataPoints.length === 0) continue;
+                dataPoints.sort((a, b) => a.date - b.date);
+
+                let baseName = fileObj.name.replace('.csv', '');
+                let defaultName = fields.length > 2 ? `${baseName} - ${valCol}` : baseName;
+                
+                let color = colorPalette[globalColorIndex % colorPalette.length];
+                globalColorIndex++;
+
+                globalDatasets.push({ customLabel: defaultName, rawData: dataPoints, color: color });
+
+                dom.seriesA.add(new Option(defaultName, datasetIndexTracker));
+                dom.seriesB.add(new Option(defaultName, datasetIndexTracker));
+
+                // Criação dos elementos da legenda com ES6
+                let rowDiv = document.createElement('div');
+                rowDiv.className = 'legend-row';
+                rowDiv.innerHTML = `
+                    <input type="color" value="${color}">
+                    <input type="text" value="${defaultName}">
+                `;
+                
+                const currentIndex = datasetIndexTracker;
+                const cInput = rowDiv.querySelector('input[type="color"]');
+                const tInput = rowDiv.querySelector('input[type="text"]');
+
+                cInput.addEventListener('input', (e) => {
+                    globalDatasets[currentIndex].color = e.target.value;
+                    updateChart();
+                });
+
+                tInput.addEventListener('input', (e) => {
+                    let newLabel = e.target.value || `Série ${currentIndex + 1}`;
+                    globalDatasets[currentIndex].customLabel = newLabel;
+                    dom.seriesA.options[currentIndex].text = newLabel;
+                    dom.seriesB.options[currentIndex].text = newLabel;
+                    updateChart();
+                });
+
+                dom.legendList.appendChild(rowDiv);
+                datasetIndexTracker++;
+            }
+        });
+
+        if (globalDatasets.length > 1) dom.seriesB.selectedIndex = 1;
+
+        if (globalDatasets.length > 0) {
+            dom.legendEditor.style.display = 'flex';
+            dom.exportBtn.style.display = 'block';
+            dom.exportPngBtn.style.display = 'block'; 
+            dom.displayMode.value = 'normal';
+            dom.diffContainer.style.display = 'none';
+        }
+        updateChart();
+    }
+
+    function updateChart() {
+        if (globalDatasets.length === 0) return;
+
+        const period = dom.period.value;
+        const xAxisFormat = dom.xAxisFormat.value;
+        const method = dom.method.value;
+        const displayMode = dom.displayMode.value;
+        const hidePoints = dom.hidePoints.checked;
+        
+        const startDate = parseHtmlDate(dom.startDate.value, false);
+        const endDate = parseHtmlDate(dom.endDate.value, true);
+
+        let allKeysSet = new Set();
+        
+        // Geração das chaves agregadoras
+        globalDatasets.forEach(ds => {
+            ds.rawData.forEach(row => {
+                if (startDate && row.date < startDate) return;
+                if (endDate && row.date > endDate) return;
+
+                let key;
+                if (period === 'monthly') {
+                    key = `${row.date.getFullYear()}-${String(row.date.getMonth() + 1).padStart(2, '0')}`;
+                } else if (period === 'annual') {
+                    key = `${row.date.getFullYear()}`;
+                } else {
+                    key = `${row.date.getFullYear()}-${String(row.date.getMonth() + 1).padStart(2, '0')}-${String(row.date.getDate()).padStart(2, '0')}`;
+                }
+                allKeysSet.add(key);
+            });
+        });
+
+        let sortedKeys = Array.from(allKeysSet).sort();
+        let displayLabels = sortedKeys.map(key => {
+            let parts = key.split('-');
+            
+            // Determinar o ano, mês e dia com base na chave gerada
+            let year = parts[0];
+            let month = parts[1] || "01";
+            let day = parts[2] || "01";
+
+            if (xAxisFormat === 'monthly') {
+                return `${month}/${year}`;
+            } else if (xAxisFormat === 'annual') {
+                return year;
+            } else {
+                return `${day}/${month}/${year}`;
+            }
+        });
+
+        let basePointRadius = hidePoints ? 0 : ((period === 'daily' || period === 'original') ? 1 : 3);
+
+        let chartJsDatasets = globalDatasets.map(ds => {
+            let groupedForMath = {};
+            
+            if (method === 'average' || method === 'sum') {
+                ds.rawData.forEach(row => {
+                    if (startDate && row.date < startDate) return;
+                    if (endDate && row.date > endDate) return;
+                    
+                    let key;
+                    if (period === 'monthly') key = `${row.date.getFullYear()}-${String(row.date.getMonth() + 1).padStart(2, '0')}`;
+                    else if (period === 'annual') key = `${row.date.getFullYear()}`;
+                    else key = `${row.date.getFullYear()}-${String(row.date.getMonth() + 1).padStart(2, '0')}-${String(row.date.getDate()).padStart(2, '0')}`;
+                    
+                    if (!groupedForMath[key]) groupedForMath[key] = [];
+                    groupedForMath[key].push(row);
+                });
+            }
+
+            let dataArr = sortedKeys.map(key => {
+                if (method === 'average' || method === 'sum') {
+                    if (groupedForMath[key]) {
+                        const total = groupedForMath[key].reduce((acc, curr) => acc + curr.value, 0);
+                        return method === 'average' ? (total / groupedForMath[key].length) : total;
+                    }
+                    return null; 
+                } 
+                else if (method === 'firstHalf') {
+                    let parts = key.split('-');
+                    let targetDate = (period === 'monthly') ? new Date(parts[0], parts[1] - 1, 15)
+                                   : (period === 'annual') ? new Date(key, 5, 30)
+                                   : new Date(parts[0], parts[1] - 1, parts[2]);
+
+                    if (ds.rawData.length > 0 && targetDate < ds.rawData[0].date) return null; 
+                    return getValueAtDate(ds.rawData, targetDate);
+                }
+            });
+
+            return {
+                label: ds.customLabel, 
+                data: dataArr,
+                borderColor: ds.color,
+                backgroundColor: ds.color + '1A', 
+                borderWidth: 2,
+                pointRadius: basePointRadius,
+                spanGaps: true, 
+                fill: false,
+                tension: 0.15
+            };
+        });
+
+        if (displayMode === 'difference') {
+            const idxA = dom.seriesA.value;
+            const idxB = dom.seriesB.value;
+
+            if (idxA !== "" && idxB !== "" && chartJsDatasets[idxA] && chartJsDatasets[idxB]) {
+                const dsA = chartJsDatasets[idxA];
+                const dsB = chartJsDatasets[idxB];
+
+                const diffData = dsA.data.map((valA, i) => {
+                    const valB = dsB.data[i];
+                    return (valA !== null && valB !== null) ? valA - valB : null;
+                });
+
+                chartJsDatasets = [{
+                    label: `Diferença (${dsA.label} - ${dsB.label})`,
+                    data: diffData,
+                    borderColor: dsA.borderColor, 
+                    backgroundColor: dsA.backgroundColor,
+                    borderWidth: 2,
+                    pointRadius: basePointRadius,
+                    spanGaps: true,
+                    fill: true, 
+                    tension: 0.15
+                }];
+            }
+        }
+
+        // Configuração Eixo X
+        let xConfig = { ticks: { autoSkip: true, maxTicksLimit: 20 } };
+        if (dom.xAxisMode.value === 'all') {
+            xConfig.ticks = { autoSkip: false };
+        } else if (dom.xAxisMode.value === 'custom') {
+            const xStep = parseInt(dom.xStep.value) || 1;
+            xConfig.ticks = {
+                autoSkip: false,
+                callback: function(val, index) { return index % xStep === 0 ? this.getLabelForValue(val) : ''; }
+            };
+        }
+
+        // Configuração Eixo Y
+        let yConfig = { ticks: {} };
+        if (dom.yAxisMode.value === 'custom') {
+            yConfig.ticks.stepSize = parseFloat(dom.yStep.value) || 10;
+        }
+
+        renderChart(displayLabels, chartJsDatasets, xConfig, yConfig);
+    }
+
+    function renderChart(labels, datasets, xConfig, yConfig) {
+        const ctx = document.getElementById('myChart').getContext('2d');
+        if (chartInstance) chartInstance.destroy();
+
+        chartInstance = new Chart(ctx, {
+            type: 'line',
+            data: { labels: labels, datasets: datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                scales: { x: xConfig, y: yConfig },
+                plugins: {
+                    tooltip: { enabled: true },
+                    legend: { position: 'top', labels: { usePointStyle: true } }
+                }
+            }
+        });
+    }
+
+    // Exportação otimizada com métodos nativos funcionais ES6 (.map / .join)
+    function exportToCsv() {
+        if (!chartInstance?.data?.labels?.length) {
+            alert("Não há dados no gráfico para exportar.");
+            return;
+        }
+
+        const labels = chartInstance.data.labels;
+        const datasets = chartInstance.data.datasets;
+
+        const headerRow = `Data;` + datasets.map(ds => `"${ds.label}"`).join(";");
+        
+        const rows = labels.map((label, i) => {
+            const rowCells = [`"${label}"`];
+            datasets.forEach(ds => {
+                const val = ds.data[i];
+                rowCells.push(val === null || val === undefined ? "" : val.toString().replace('.', ','));
+            });
+            return rowCells.join(";");
+        });
+
+        const csvContent = [headerRow, ...rows].join("\r\n") + "\r\n";
+        const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' }); 
+        const url = URL.createObjectURL(blob);
+        
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "dados_grafico_exportado.csv";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    function exportToPng() {
+        if (!chartInstance) {
+            alert("Não há gráfico para exportar.");
+            return;
+        }
+
+        // Criar um canvas temporário para aplicar um fundo branco (evita imagem transparente ilegível)
+        const canvas = document.getElementById('myChart');
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = canvas.width;
+        tempCanvas.height = canvas.height;
+        const ctx = tempCanvas.getContext('2d');
+
+        // Preencher fundo com branco
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+
+        // Desenhar o gráfico por cima do fundo branco
+        ctx.drawImage(canvas, 0, 0);
+
+        // Exportar e fazer download do PNG
+        const url = tempCanvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'grafico_com_legenda.png';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+</script>
+
+</body>
+</html>

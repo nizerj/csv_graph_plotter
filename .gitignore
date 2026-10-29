@@ -1,0 +1,17 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local cache directory for SGS series
+.cache/
+
+# Output images and temp files
+*.png
+*.csv
+/tmp/
+
+# OS and Editor files
+.DS_Store
+.vscode/
+.idea/
